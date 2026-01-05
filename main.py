@@ -9,10 +9,8 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from pinecone import Pinecone
 
-# .env dosyasından API keylerini yükle
 load_dotenv()
 
-# --- SUNUM NOTU: SAYFA YAPILANDIRMASI ---
 st.set_page_config(page_title="Bulut Tabanlı RAG Asistanı", layout="wide")
 
 st.title("☁️ Cloud Computing: Groq & Pinecone RAG Sistemi")
@@ -21,11 +19,9 @@ Bu sistem **Groq** (Hızlı LLM) ve **Pinecone** (Bulut Hafıza) teknolojilerini
 yüklediğiniz PDF dokümanları üzerinden sorularınızı cevaplar.
 """)
 
-# API Keylerini .env'den al
 groq_api_key = os.getenv("GROQ_API_KEY")
 pinecone_api_key = os.getenv("PINECONE_API_KEY")
 
-# --- SIDEBAR: SİSTEM BİLGİSİ ---
 with st.sidebar:
     st.header("🔑 API Durumu")
     if groq_api_key:
@@ -44,11 +40,9 @@ with st.sidebar:
     st.markdown("2. **Embeddings:** HuggingFace (all-MiniLM-L6-v2)")
     st.markdown("3. **Vector DB:** Pinecone (Serverless)")
 
-# --- FONKSİYONLAR ---
 
 @st.cache_resource
 def get_embeddings():
-    """HuggingFace embedding modelini yükle (ücretsiz ve sınırsız)"""
     return HuggingFaceEmbeddings(model_name="all-MiniLM-L6-v2")
 
 def rag_kurulumu_yap(uploaded_file):
@@ -66,17 +60,13 @@ def rag_kurulumu_yap(uploaded_file):
 
     loader = PyPDFLoader(tmp_path)
     docs = loader.load()
-    os.remove(tmp_path) # Temizlik
-
-    # 2. Metni Parçalara Böl (Chunking)
+    os.remove(tmp_path) 
     text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=200)
     splits = text_splitter.split_documents(docs)
 
-    # 3. Embedding Modeli (HuggingFace - Ücretsiz)
     embeddings = get_embeddings()
 
-    # 4. Pinecone'a Yükleme (Bulut Veritabanı)
-    index_name = "rag-demo" # Pinecone panelinde açtığın index ismi (384 dimension olmalı!)
+    index_name = "rag-demo" 
     
     vectorstore = PineconeVectorStore.from_documents(
         documents=splits,
@@ -91,16 +81,19 @@ def cevap_uret(vectorstore, soru):
     """
     Kullanıcı sorusuna göre veritabanından bilgi çeker ve Groq'a yorumlatır.
     """
-    # 1. En Alakalı Parçaları Bul (Retrieval)
-    retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+    retriever = vectorstore.as_retriever(search_kwargs={"k": 5})
     alakali_dokumanlar = retriever.invoke(soru)
+    
+    with st.expander("🔍 Bulunan Doküman Parçaları (Debug)"):
+        for i, doc in enumerate(alakali_dokumanlar, 1):
+            st.markdown(f"**Parça {i}:**")
+            st.text(doc.page_content[:500] + "..." if len(doc.page_content) > 500 else doc.page_content)
+            st.divider()
     
     context_text = "\n\n".join([doc.page_content for doc in alakali_dokumanlar])
 
-    # 2. Groq LLM Modelini Hazırla (Çok hızlı!)
-    llm = ChatGroq(model="llama-3.3-70b-versatile", temperature=0.3)
+    llm = ChatGroq(model="openai/gpt-oss-120b", temperature=0.4)
     
-    # 3. Prompt (İstem) Oluşturma
     prompt = f"""
     Sen yardımcı bir asistansın. Aşağıdaki bağlam (context) bilgisini kullanarak soruyu cevapla.
     Eğer cevap bağlamda yoksa "Bu bilgi dokümanda yer almıyor" de.
@@ -111,13 +104,10 @@ def cevap_uret(vectorstore, soru):
     Soru: {soru}
     """
     
-    # 4. Cevabı Üret
+    
     response = llm.invoke(prompt)
     return response.content
 
-# --- ARAYÜZ AKIŞI ---
-
-# API key kontrolü
 if not groq_api_key or not pinecone_api_key:
     st.warning("⚠️ Lütfen `.env` dosyasına API anahtarlarınızı ekleyin:")
     st.code("""GROQ_API_KEY=your_groq_api_key_here
